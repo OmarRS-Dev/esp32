@@ -1,6 +1,6 @@
 <?php
 
-$conexion = new mysqli("localhost", "root", "root1234", "dbtemperaturas");
+$conexion = new mysqli("localhost", "user23060323", "root1234", "dbtemperaturas");
 
 if ($conexion->connect_error) {
     die("Error de conexión");
