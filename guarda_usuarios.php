@@ -1,7 +1,7 @@
 <?php
 date_default_timezone_set('America/Mazatlan');
 
-$dsn = 'mysql:host=localhost;dbname=dbtemperaturas';
+$dsn = 'mysql:host=localhost;dbname=dbtemperaturas323';
 $username = 'user23060323';
 $password = 'root1234';
 $options = [
