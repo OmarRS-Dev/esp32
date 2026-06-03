@@ -6,9 +6,8 @@
 <title>Monitoreo de Temperatura</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&display=swap');
-  * { font-family: 'DM Sans', sans-serif; }
-  .mono { font-family: 'DM Mono', monospace; }
+  * { font-family: Tahoma, 'Segoe UI', Geneva, sans-serif; }
+  .mono { font-family: 'Courier New', Courier, monospace; }
 
   .card-temp { transition: transform 0.2s, box-shadow 0.2s; }
   .card-temp:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.08); }
@@ -48,10 +47,6 @@
     <div>
       <h1 class="text-2xl font-bold text-gray-800 tracking-tight">Monitoreo de Temperatura</h1>
       <p class="text-gray-400 text-xs mt-0.5 mono" id="last-update">Cargando...</p>
-    </div>
-    <div class="flex items-center gap-2 text-sm text-gray-500">
-      <span class="pulse-dot" id="status-dot"></span>
-      <span id="status-text">Conectando...</span>
     </div>
   </div>
 
@@ -112,8 +107,20 @@ const MAX_TABLA = 20;  // Últimos N registros en la tabla
 const COLORS = ['#3b82f6','#f97316','#10b981','#a855f7','#ef4444','#06b6d4'];
 
 let historialGlobal = {};
-let ultimoTimestampPorLugar = {}; // Clave para detectar si hay datos nuevos
+let firmaAnterior = null;   // Firma (string) del último lote de datos procesado
 let hayDatosAlgunVez = false;
+
+// Genera una firma única a partir de todos los registros recibidos.
+// Si datos.php manda exactamente los mismos timestamps+temperaturas → misma firma → no se redibuja.
+function calcularFirma(datos) {
+  const lugares = Object.keys(datos).sort();
+  return lugares.map(l => {
+    const regs = Array.isArray(datos[l]) ? datos[l] : [datos[l]];
+    // Tomamos solo los últimos MAX_PUNTOS para no comparar miles de registros
+    const recientes = regs.slice(-MAX_PUNTOS);
+    return l + ':' + recientes.map(r => r.fecha_hora + '=' + r.temperatura).join(',');
+  }).join('|');
+}
 
 // -------- Color por temperatura --------
 function getTempColor(t) {
@@ -143,62 +150,42 @@ function fetchData() {
       return r.json();
     })
     .then(data => {
-      setStatus('live');
       procesarHistorial(data);
     })
     .catch(() => {
       if (!hayDatosAlgunVez) {
-        // Solo usa demo si nunca hubo datos reales
-        setStatus('demo');
         procesarHistorial(getDemoData());
-      } else {
-        setStatus('error');
-        // No toca los datos existentes — la gráfica queda estática
       }
+      // Si ya había datos: no hace nada, la UI queda estática
     });
 }
 
-function setStatus(estado) {
-  const dot = document.getElementById('status-dot');
-  const txt = document.getElementById('status-text');
-  if (estado === 'live')  { dot.className = 'pulse-dot'; txt.textContent = 'En vivo'; }
-  if (estado === 'demo')  { dot.className = 'pulse-dot paused'; txt.textContent = 'Modo demo'; }
-  if (estado === 'error') { dot.className = 'pulse-dot error'; txt.textContent = 'Sin conexión'; }
-}
 
-// -------- Procesar historial (FIX principal: no mover si no hay datos nuevos) --------
+// -------- Procesar historial --------
+// La firma compara los últimos MAX_PUNTOS de cada lugar.
+// Si es idéntica a la anterior → datos sin cambios → no se redibuja nada.
 function procesarHistorial(nuevosDatos) {
+  const firma = calcularFirma(nuevosDatos);
+
+  if (firma === firmaAnterior) {
+    // Sin cambios: actualiza solo el texto del timestamp para mostrar que sigue vivo
+    document.getElementById('last-update').textContent =
+      'Última actualización: ' + new Date().toLocaleString('es-MX') + ' (sin cambios)';
+    return;
+  }
+
+  // Hay datos nuevos — reconstruir historialGlobal desde cero con los últimos MAX_PUNTOS
+  firmaAnterior = firma;
   const lugares = Object.keys(nuevosDatos);
-  let huboCambio = false;
 
   lugares.forEach(lugar => {
-    if (!historialGlobal[lugar]) historialGlobal[lugar] = [];
-
-    const registrosNuevos = Array.isArray(nuevosDatos[lugar]) ? nuevosDatos[lugar] : [nuevosDatos[lugar]];
-
-    registrosNuevos.forEach(registro => {
-      const ts = registro.fecha_hora;
-      // Solo agrega si el timestamp es diferente al último conocido para este lugar
-      if (ts !== ultimoTimestampPorLugar[lugar]) {
-        const yaExiste = historialGlobal[lugar].some(r => r.fecha_hora === ts);
-        if (!yaExiste) {
-          historialGlobal[lugar].push(registro);
-          ultimoTimestampPorLugar[lugar] = ts;
-          huboCambio = true;
-        }
-      }
-    });
-
-    if (historialGlobal[lugar].length > MAX_PUNTOS) {
-      historialGlobal[lugar] = historialGlobal[lugar].slice(-MAX_PUNTOS);
-    }
+    const registros = Array.isArray(nuevosDatos[lugar]) ? nuevosDatos[lugar] : [nuevosDatos[lugar]];
+    // Toma directamente los últimos MAX_PUNTOS de lo que manda el PHP (ya viene ordenado ASC)
+    historialGlobal[lugar] = registros.slice(-MAX_PUNTOS);
   });
 
-  if (huboCambio || !hayDatosAlgunVez) {
-    hayDatosAlgunVez = true;
-    render(historialGlobal);
-  }
-  // Si no hubo cambio: NO se llama render → gráfica estática
+  hayDatosAlgunVez = true;
+  render(historialGlobal);
 }
 
 // -------- Render --------
