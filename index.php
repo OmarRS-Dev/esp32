@@ -99,7 +99,7 @@
 <script>
 // ==============================
 // CONFIGURACIÓN
-const INTERVALO_SEGUNDOS = 2;
+const INTERVALO_SEGUNDOS = 1;
 const MAX_PUNTOS = 8;
 const MAX_TABLA = 20;  // Últimos N registros en la tabla
 // ==============================
@@ -170,7 +170,7 @@ function procesarHistorial(nuevosDatos) {
   if (firma === firmaAnterior) {
     // Sin cambios: actualiza solo el texto del timestamp para mostrar que sigue vivo
     document.getElementById('last-update').textContent =
-      'Última actualización: ' + new Date().toLocaleString('es-MX') + ' (sin cambios)';
+      'Última actualización: ' + new Date().toLocaleString('es-MX');
     return;
   }
 
